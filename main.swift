@@ -1,9 +1,9 @@
-// CatLock : bloque le clavier et le pad intégrés. Les deux ⌘ maintenues 2 s verrouillent / déverrouillent.
+// CatLock : bloque le clavier et le pad intégrés. Les deux ⌘ maintenues 1 s verrouillent / déverrouillent.
 import Cocoa
 import ServiceManagement
 import os
 
-let holdDelay = 2.0
+let holdDelay = 1.0
 let log = Logger(subsystem: "fr.tozibla.catlock", category: "events")
 
 final class HUD {
@@ -184,7 +184,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func remind() {
         guard timer == nil else { return }
-        DispatchQueue.main.async { self.hud.flash("lock.fill", "Verrouillé : maintiens ⌘ ⌘ 2 s") }
+        DispatchQueue.main.async { self.hud.flash("lock.fill", "Verrouillé : maintiens ⌘ ⌘ 1 s") }
     }
 
     private func apply(_ action: Combo.Action) {
@@ -244,9 +244,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if tap == nil {
             menu.addItem(item("Autoriser dans Accessibilité…", #selector(openAccessibility)))
         } else if locked {
-            menu.addItem(item("Déverrouiller (⌘ ⌘ 2 s)", #selector(forceUnlock)))
+            menu.addItem(item("Déverrouiller (⌘ ⌘ 1 s)", #selector(forceUnlock)))
         } else {
-            menu.addItem(item("Verrouiller (⌘ ⌘ 2 s)", #selector(lockNow)))
+            menu.addItem(item("Verrouiller (⌘ ⌘ 1 s)", #selector(lockNow)))
         }
         let login = item("Ouvrir au démarrage", #selector(toggleLogin))
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
