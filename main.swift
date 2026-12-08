@@ -1,8 +1,10 @@
-// CatLock : bloque clavier et pad. Les deux ⌘ maintenues 3 s verrouillent / déverrouillent.
+// CatLock : bloque le clavier et le pad intégrés. Les deux ⌘ maintenues 3 s verrouillent / déverrouillent.
 import Cocoa
 import ServiceManagement
+import os
 
 let holdDelay = 3.0
+let log = Logger(subsystem: "fr.tozibla.catlock", category: "events")
 
 final class HUD {
     private let panel: NSPanel
@@ -88,6 +90,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var timer: DispatchWorkItem?
     private(set) var locked = false
     private var frozenCursor = CGPoint.zero
+    private var builtIn = BuiltIn()
+    private var blockedKeys = Set<Int64>()     // pour bloquer aussi leur répétition
+    private var seen = Set<String>()
 
     func applicationDidFinishLaunching(_ n: Notification) {
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -132,23 +137,40 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return true
         }
+        if type == .flagsChanged { apply(combo.flags(event.flags.rawValue)) }
+        if type == .keyDown { apply(combo.otherKey()) }
+        guard locked else { return true }
+
+        let sender = builtIn.sender(of: event)
+        var block = builtIn.services[sender] != nil
+        let key = event.getIntegerValueField(.keyboardEventKeycode)
+        // Journal : une ligne par couple type / origine, jamais le contenu des touches
+        if seen.insert("\(type.rawValue)/\(sender)").inserted {
+            log.notice("type \(type.rawValue, privacy: .public) origine \(String(sender, radix: 16), privacy: .public) bloqué \(block, privacy: .public)")
+        }
+
         switch type {
         case .flagsChanged:
-            apply(combo.flags(event.flags.rawValue))
-            let key = event.getIntegerValueField(.keyboardEventKeycode)
             // Les ⌘ passent toujours, sinon macOS les croit restées enfoncées
-            return !locked || key == 54 || key == 55
+            if key == 54 || key == 55 { return true }
         case .keyDown:
-            apply(combo.otherKey())
-            if locked && event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { remind() }
+            if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
+                block = block || blockedKeys.contains(key)
+            } else if block {
+                blockedKeys.insert(key)
+                remind()
+            }
+        case .keyUp:
+            blockedKeys.remove(key)
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
-            if locked { remind() }
+            if block { remind() }
         case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
-            if locked { CGWarpMouseCursorPosition(frozenCursor) }
+            // La souris externe déplace le point où le curseur est retenu
+            if block { CGWarpMouseCursorPosition(frozenCursor) } else { frozenCursor = event.location }
         default:
             break
         }
-        return !locked
+        return !block
     }
 
     private func remind() {
@@ -178,11 +200,20 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func setLocked(_ value: Bool) {
         guard tap != nil else { return }
+        if value {
+            builtIn.refresh()
+            guard builtIn.usable else {
+                hud.flash("exclamationmark.triangle", "Clavier et pad du Mac introuvables", for: 3)
+                return
+            }
+            frozenCursor = CGEvent(source: nil)?.location ?? .zero
+            blockedKeys = []
+            seen = []
+        }
         locked = value
-        if locked { frozenCursor = CGEvent(source: nil)?.location ?? .zero }
         updateIcon()
         hud.flash(locked ? "lock.fill" : "lock.open.fill",
-                  locked ? "Clavier et pad verrouillés" : "Déverrouillé")
+                  locked ? "Clavier et pad du Mac verrouillés" : "Déverrouillé")
     }
 
     @objc private func forceUnlock() {
@@ -203,6 +234,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         if tap == nil {
             menu.addItem(item("Autoriser dans Accessibilité…", #selector(openAccessibility)))
+        } else if locked {
+            menu.addItem(item("Déverrouiller (⌘ ⌘ 3 s)", #selector(forceUnlock)))
         } else {
             menu.addItem(item("Verrouiller (⌘ ⌘ 3 s)", #selector(lockNow)))
         }
@@ -233,6 +266,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch { NSLog("CatLock, démarrage auto : \(error)") }
     }
     @objc private func quit() { NSApp.terminate(nil) }
+}
+
+// Diagnostic sans autorisation : CatLock --check
+if CommandLine.arguments.contains("--check") {
+    var b = BuiltIn()
+    b.refresh()
+    for (id, name) in b.services { print("intégré : \(String(id, radix: 16)) \(name)") }
+    let fake = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true)!
+    print("utilisable : \(b.usable), événement logiciel bloqué : \(b.services[b.sender(of: fake)] != nil)")
+    exit(b.usable ? 0 : 1)
 }
 
 let app = NSApplication.shared

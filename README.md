@@ -1,6 +1,7 @@
 # CatLock
 
-Verrou anti-chat pour Mac : bloque le clavier et le pad.
+Verrou anti-chat pour Mac : bloque le clavier et le pad intégrés.
+Les périphériques externes et la prise en main à distance (RustDesk) restent libres.
 
 - Maintenir les deux touches ⌘ pendant 3 s : verrouille ou déverrouille.
 - Aussi disponible depuis l'icône de la barre des menus (verrouillage seulement).
