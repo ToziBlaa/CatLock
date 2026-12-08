@@ -22,6 +22,11 @@
         precondition(c.flags(L | R) == .none)
         _ = c.flags(0)
         precondition(c.flags(L | R) == .start)
+        // Après avoir tapé du texte (sans ⌘), le premier essai doit marcher
+        var d = Combo()
+        _ = d.otherKey()
+        precondition(d.flags(L) == .none)
+        precondition(d.flags(L | R) == .start, "premier essai après avoir tapé")
         print("OK")
     }
 }

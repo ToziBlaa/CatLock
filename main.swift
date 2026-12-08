@@ -1,9 +1,9 @@
-// CatLock : bloque le clavier et le pad intégrés. Les deux ⌘ maintenues 3 s verrouillent / déverrouillent.
+// CatLock : bloque le clavier et le pad intégrés. Les deux ⌘ maintenues 2 s verrouillent / déverrouillent.
 import Cocoa
 import ServiceManagement
 import os
 
-let holdDelay = 3.0
+let holdDelay = 2.0
 let log = Logger(subsystem: "fr.tozibla.catlock", category: "events")
 
 final class HUD {
@@ -13,6 +13,7 @@ final class HUD {
     private let bar = NSView()
     private let track = NSView()
     private var hideWork: DispatchWorkItem?
+    private var progressTimer: Timer?
     private let width: CGFloat = 300, height: CGFloat = 128
 
     init() {
@@ -50,6 +51,7 @@ final class HUD {
 
     private func present(_ symbol: String, _ text: String, progress: Bool) {
         hideWork?.cancel()
+        progressTimer?.invalidate()
         icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: text)?
             .withSymbolConfiguration(.init(pointSize: 36, weight: .regular))
         label.stringValue = text
@@ -63,13 +65,17 @@ final class HUD {
     func holding(locked: Bool) {
         present(locked ? "lock.fill" : "lock.open.fill",
                 locked ? "Maintiens pour déverrouiller" : "Maintiens pour verrouiller", progress: true)
-        bar.layer?.removeAllAnimations()
+        // Largeur recalculée à chaque image : l'animation AppKit sautait à 100 % dans l'appli
         bar.frame.size.width = 0
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = holdDelay
-            ctx.timingFunction = CAMediaTimingFunction(name: .linear)
-            bar.animator().frame.size.width = width - 80
+        let start = Date()
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] t in
+            guard let self else { return t.invalidate() }
+            let done = min(Date().timeIntervalSince(start) / holdDelay, 1)
+            self.bar.frame.size.width = (self.width - 80) * CGFloat(done)
+            if done >= 1 { t.invalidate() }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        progressTimer = timer
     }
 
     func flash(_ symbol: String, _ text: String, for seconds: Double = 1.6) {
@@ -79,7 +85,10 @@ final class HUD {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
-    func hide() { panel.orderOut(nil) }
+    func hide() {
+        progressTimer?.invalidate()
+        panel.orderOut(nil)
+    }
 }
 
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -175,7 +184,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func remind() {
         guard timer == nil else { return }
-        DispatchQueue.main.async { self.hud.flash("lock.fill", "Verrouillé : maintiens ⌘ ⌘ 3 s") }
+        DispatchQueue.main.async { self.hud.flash("lock.fill", "Verrouillé : maintiens ⌘ ⌘ 2 s") }
     }
 
     private func apply(_ action: Combo.Action) {
@@ -235,9 +244,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if tap == nil {
             menu.addItem(item("Autoriser dans Accessibilité…", #selector(openAccessibility)))
         } else if locked {
-            menu.addItem(item("Déverrouiller (⌘ ⌘ 3 s)", #selector(forceUnlock)))
+            menu.addItem(item("Déverrouiller (⌘ ⌘ 2 s)", #selector(forceUnlock)))
         } else {
-            menu.addItem(item("Verrouiller (⌘ ⌘ 3 s)", #selector(lockNow)))
+            menu.addItem(item("Verrouiller (⌘ ⌘ 2 s)", #selector(lockNow)))
         }
         let login = item("Ouvrir au démarrage", #selector(toggleLogin))
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
@@ -279,6 +288,14 @@ if CommandLine.arguments.contains("--check") {
 }
 
 let app = NSApplication.shared
+// Aperçu du panneau « Maintiens… » sans rien verrouiller : CatLock --demo-hud
+if CommandLine.arguments.contains("--demo-hud") {
+    app.setActivationPolicy(.accessory)
+    let hud = HUD()
+    DispatchQueue.main.async { hud.holding(locked: false) }
+    DispatchQueue.main.asyncAfter(deadline: .now() + holdDelay + 0.5) { exit(0) }
+    app.run()
+}
 let delegate = App()
 app.delegate = delegate
 app.setActivationPolicy(.accessory)

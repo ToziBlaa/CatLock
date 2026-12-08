@@ -10,10 +10,12 @@ struct Combo {
 
     private var pending = false
     private var armed = true                   // faux tant que les deux ⌘ n'ont pas été relâchées
+    private var cmdHeld = false
 
     mutating func flags(_ f: UInt64) -> Action {
         let l = f & Combo.leftCmd != 0, r = f & Combo.rightCmd != 0
-        if !l && !r { armed = true }
+        cmdHeld = l || r
+        if !cmdHeld { armed = true }
         if l && r && f & Combo.others == 0 {
             if armed && !pending { pending = true; return .start }
             return .none
@@ -23,7 +25,8 @@ struct Combo {
     }
 
     mutating func otherKey() -> Action {
-        armed = false
+        // Taper du texte sans ⌘ ne désarme pas ; un raccourci ⌘+touche, si
+        if cmdHeld { armed = false }
         if pending { pending = false; return .cancel }
         return .none
     }
