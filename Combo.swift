@@ -1,5 +1,20 @@
 // Détection « les deux Commande seules, maintenues » (logique pure, testée par test.swift)
 
+/// Le « glisser » arrive sans origine (0), même venu du pad intégré : on le reconnaît au clic en cours.
+struct Drag {
+    private var padDown = false                // clic du pad intégré enfoncé
+    private var otherDown = false              // clic d'une souris externe ou de RustDesk
+
+    mutating func button(down: Bool, builtIn: Bool) {
+        if builtIn { padDown = down } else { otherDown = down }
+    }
+
+    /// Un simple mouvement du pad prouve qu'il n'est plus cliqué (au cas où un relâché se perd).
+    mutating func padMoved() { padDown = false }
+
+    func blocks(sender: UInt64) -> Bool { sender == 0 && padDown && !otherDown }
+}
+
 struct Combo {
     static let leftCmd: UInt64 = 0x08          // NX_DEVICELCMDKEYMASK
     static let rightCmd: UInt64 = 0x10         // NX_DEVICERCMDKEYMASK

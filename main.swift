@@ -101,6 +101,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var frozenCursor = CGPoint.zero
     private var builtIn = BuiltIn()
     private var blockedKeys = Set<Int64>()     // pour bloquer aussi leur répétition
+    private var drag = Drag()
     private var seen = Set<String>()
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -152,6 +153,13 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let sender = builtIn.sender(of: event)
         var block = builtIn.services[sender] != nil
+        switch type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown: drag.button(down: true, builtIn: block)
+        case .leftMouseUp, .rightMouseUp, .otherMouseUp: drag.button(down: false, builtIn: block)
+        case .mouseMoved: if block { drag.padMoved() }
+        case .leftMouseDragged, .rightMouseDragged, .otherMouseDragged: block = block || drag.blocks(sender: sender)
+        default: break
+        }
         let key = event.getIntegerValueField(.keyboardEventKeycode)
         // Journal : une ligne par couple type / origine, jamais le contenu des touches
         if seen.insert("\(type.rawValue)/\(sender)").inserted {
@@ -217,6 +225,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             frozenCursor = CGEvent(source: nil)?.location ?? .zero
             blockedKeys = []
+            drag = Drag()
             seen = []
         }
         locked = value
