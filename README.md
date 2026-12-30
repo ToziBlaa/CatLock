@@ -43,3 +43,7 @@ voici ce que CatLock en fait.
 - Le bouton d'alimentation / Touch ID n'est pas bloqué.
 - Pendant la saisie d'un mot de passe, macOS peut ne pas transmettre les frappes
   aux autres applis : CatLock ne peut alors pas les bloquer.
+
+## Licence
+
+[MIT](LICENSE)
