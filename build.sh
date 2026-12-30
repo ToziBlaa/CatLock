@@ -9,7 +9,10 @@ swiftc -swift-version 5 -O Combo.swift BuiltIn.swift main.swift -o "$APP/Content
   -framework Cocoa -framework ServiceManagement -framework IOKit
 "$APP/Contents/MacOS/CatLock" --check
 cp Info.plist "$APP/Contents/Info.plist"
-codesign --force --sign "Apple Development" "$APP"
+# Certificat « Apple Development » si disponible, sinon signature locale (ad hoc)
+ID="Apple Development"
+security find-identity -v -p codesigning | grep -q "$ID" || ID="-"
+codesign --force --sign "$ID" "$APP"
 pkill -x CatLock 2>/dev/null || true
 mkdir -p ~/Applications
 rm -rf ~/Applications/CatLock.app
